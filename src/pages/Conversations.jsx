@@ -3,16 +3,22 @@ import { Search, RefreshCw } from 'lucide-react'
 import ChatWindow from '../components/ChatWindow'
 import {
   getConversations,
+  getConversationsLite,
   getConversation,
   sendReply,
   sendWelcomeTemplate,
   getMessagingConfig,
   getWebhookStatus,
   formatApiError,
+  pingBackend,
+  isBackendUnreachable,
 } from '../services/api'
 import { usePoll } from '../hooks/usePoll'
 
-const POLL_MS = Number(import.meta.env.VITE_POLL_INTERVAL_MS) || 4000
+const POLL_MS = Number(import.meta.env.VITE_POLL_INTERVAL_MS) || 5000
+const LIST_POLL_MS = 15000
+const BACKEND_DOWN_MSG =
+  'Backend is not running. In a second terminal: cd backend → uvicorn app.main:app --reload --port 8000'
 
 function sortMessages(msgs) {
   return [...msgs].sort(
@@ -44,12 +50,21 @@ export default function Conversations() {
   const [templateFeedback, setTemplateFeedback] = useState(null)
   const [templateLabel, setTemplateLabel] = useState('welcome_messages')
   const [showTemplateVars, setShowTemplateVars] = useState(false)
+  const [backendOnline, setBackendOnline] = useState(true)
 
-  const loadList = useCallback((silent = false) => {
+  const loadList = useCallback((silent = false, { lite = false } = {}) => {
     if (!silent) setLoadingList(true)
-    return getConversations({ search: search || undefined, status: status || undefined })
-      .then((res) => setList(res.data.items))
-      .catch(console.error)
+    const params = { search: search || undefined, status: status || undefined }
+    const fetcher = lite ? getConversationsLite : getConversations
+    return fetcher(params)
+      .then((res) => {
+        setBackendOnline(true)
+        setList(res.data.items)
+      })
+      .catch((err) => {
+        if (isBackendUnreachable(err)) setBackendOnline(false)
+        console.error(err)
+      })
       .finally(() => {
         if (!silent) setLoadingList(false)
       })
@@ -65,7 +80,10 @@ export default function Conversations() {
           return mergeWithPending(res.data.messages || [], pending)
         })
       })
-      .catch(console.error)
+      .catch((err) => {
+        if (isBackendUnreachable(err)) setBackendOnline(false)
+        console.error(err)
+      })
       .finally(() => {
         if (!silent) setLoadingChat(false)
       })
@@ -74,6 +92,18 @@ export default function Conversations() {
   useEffect(() => {
     loadList()
   }, [loadList])
+
+  useEffect(() => {
+    pingBackend()
+      .then(() => setBackendOnline(true))
+      .catch(() => setBackendOnline(false))
+    const id = setInterval(() => {
+      pingBackend()
+        .then(() => setBackendOnline(true))
+        .catch(() => setBackendOnline(false))
+    }, 10000)
+    return () => clearInterval(id)
+  }, [])
 
   useEffect(() => {
     getWebhookStatus()
@@ -94,13 +124,16 @@ export default function Conversations() {
 
   usePoll(
     () => {
-      if (selected) {
-        loadChat(selected, { silent: true })
-        loadList(true)
-      }
+      if (selected) loadChat(selected, { silent: true })
     },
     POLL_MS,
-    Boolean(selected?.id)
+    backendOnline && Boolean(selected?.id)
+  )
+
+  usePoll(
+    () => loadList(true, { lite: true }),
+    LIST_POLL_MS,
+    backendOnline
   )
 
   const selectConversation = (conv) => {
@@ -191,10 +224,19 @@ export default function Conversations() {
 
   return (
     <div className="flex h-full flex-col p-4">
+      {!backendOnline && (
+        <div
+          role="alert"
+          className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
+        >
+          {BACKEND_DOWN_MSG}
+        </div>
+      )}
+
       <header className="mb-3 flex items-start justify-between gap-2">
         <div>
           <h1 className="text-lg font-semibold">Conversations</h1>
-          {connectionHint && (
+          {connectionHint && backendOnline && (
             <p className="mt-1 text-xs text-slate-500">{connectionHint}</p>
           )}
         </div>
