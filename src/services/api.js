@@ -16,6 +16,13 @@ export const getConversations = (params) => api.get('/conversations', { params }
 export const getConversation = (id) => api.get(`/conversations/${id}`)
 export const sendReply = (conversationId, message) =>
   api.post(`/conversations/${conversationId}/reply`, { message })
+export const getMessagingConfig = () => api.get('/conversations/messaging-config')
+/** Meta-approved welcome template for new users (e.g. welcome_messages). */
+export const sendWelcomeTemplate = (phone, bodyParameters = null) =>
+  api.post('/conversations/welcome-template', {
+    phone,
+    ...(bodyParameters?.length ? { body_parameters: bodyParameters } : {}),
+  })
 export const getWebhookStatus = () => rootApi.get('/webhook/status')
 export const getWhatsAppHealth = () => rootApi.get('/health/whatsapp')
 export const updateConversationStatus = (id, status) =>
@@ -35,5 +42,16 @@ export const deleteDocument = (id) => api.delete(`/documents/${id}`)
 
 export const getSettings = () => api.get('/settings')
 export const updateSettings = (data) => api.patch('/settings', data)
+
+/** Human-readable message from FastAPI / axios errors */
+export function formatApiError(err, fallback = 'Request failed') {
+  const detail = err?.response?.data?.detail
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail)) {
+    return detail.map((d) => d.msg || d.message || JSON.stringify(d)).join('; ')
+  }
+  if (detail && typeof detail === 'object') return JSON.stringify(detail)
+  return err?.message || fallback
+}
 
 export default api

@@ -26,10 +26,9 @@ export default function ChatWindow({
   if (!conversationId) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center p-4 text-center text-sm text-slate-500">
-        <p>Select a conversation to view history and send a reply.</p>
+        <p>Select a chat from the list, or use <strong>New customer</strong> on the left.</p>
         <p className="mt-2 text-xs">
-          Incoming WhatsApp messages appear here while this chat is open (auto-refresh).
-          Users must text your business number on WhatsApp.
+          Left = welcome template for new numbers. Here = normal reply after they message you.
         </p>
       </div>
     )

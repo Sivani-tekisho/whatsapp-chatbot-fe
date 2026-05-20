@@ -8,10 +8,9 @@ build/
 # Vite
 .vite/
 
-# Environment (keep .env.example if you add one)
+# Environment
 .env
 .env.*
-!.env.example
 !.env.template
 
 # Logs

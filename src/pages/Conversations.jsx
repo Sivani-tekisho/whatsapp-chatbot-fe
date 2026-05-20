@@ -5,7 +5,10 @@ import {
   getConversations,
   getConversation,
   sendReply,
+  sendWelcomeTemplate,
+  getMessagingConfig,
   getWebhookStatus,
+  formatApiError,
 } from '../services/api'
 import { usePoll } from '../hooks/usePoll'
 
@@ -35,6 +38,12 @@ export default function Conversations() {
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState(null)
   const [connectionHint, setConnectionHint] = useState(null)
+  const [newPhone, setNewPhone] = useState('')
+  const [templateVars, setTemplateVars] = useState('')
+  const [templateSending, setTemplateSending] = useState(false)
+  const [templateFeedback, setTemplateFeedback] = useState(null)
+  const [templateLabel, setTemplateLabel] = useState('welcome_messages')
+  const [showTemplateVars, setShowTemplateVars] = useState(false)
 
   const loadList = useCallback((silent = false) => {
     if (!silent) setLoadingList(true)
@@ -70,6 +79,17 @@ export default function Conversations() {
     getWebhookStatus()
       .then((res) => setConnectionHint(res.data?.status_label || null))
       .catch(() => setConnectionHint(null))
+    getMessagingConfig()
+      .then((res) => {
+        const name = res.data?.welcome_template_name
+        if (name) setTemplateLabel(name)
+        const defaults = res.data?.welcome_template_body_params
+        if (defaults?.length) {
+          setTemplateVars(defaults.join(', '))
+          setShowTemplateVars(true)
+        }
+      })
+      .catch(() => {})
   }, [])
 
   usePoll(
@@ -108,9 +128,64 @@ export default function Conversations() {
       loadList(true)
     } catch (err) {
       setMessages((prev) => prev.filter((m) => m.id !== pendingId))
-      setSendError(err.response?.data?.detail || err.message || 'Failed to send message')
+      setSendError(formatApiError(err, 'Failed to send message'))
     } finally {
       setSending(false)
+    }
+  }
+
+  const openConversationById = async (convId, phone) => {
+    setSearch('')
+    const [listRes, detailRes] = await Promise.all([
+      getConversations({ status: status || undefined }),
+      getConversation(convId),
+    ])
+    setList(listRes.data.items)
+    const d = detailRes.data
+    const conv = {
+      id: d.id,
+      phone: d.phone || phone,
+      status: d.status,
+      message_count: d.messages?.length ?? 0,
+      last_message: d.messages?.length
+        ? d.messages[d.messages.length - 1].message
+        : null,
+    }
+    setSelected(conv)
+    setSendError(null)
+    setMessages(sortMessages(d.messages || []))
+  }
+
+  const handleSendWelcome = async (e) => {
+    e.preventDefault()
+    setTemplateFeedback(null)
+    if (!newPhone.trim()) {
+      setTemplateFeedback({ type: 'error', text: 'Enter phone with country code (e.g. 919876543210).' })
+      return
+    }
+    if (templateSending) return
+
+    const bodyParams = templateVars
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+
+    setTemplateSending(true)
+    try {
+      const res = await sendWelcomeTemplate(newPhone.trim(), bodyParams.length ? bodyParams : null)
+      setNewPhone('')
+      setTemplateFeedback({
+        type: 'ok',
+        text: `Welcome template sent to +${res.data.phone}.`,
+      })
+      await openConversationById(res.data.conversation_id, res.data.phone)
+    } catch (err) {
+      setTemplateFeedback({
+        type: 'error',
+        text: formatApiError(err, 'Template send failed'),
+      })
+    } finally {
+      setTemplateSending(false)
     }
   }
 
@@ -122,9 +197,6 @@ export default function Conversations() {
           {connectionHint && (
             <p className="mt-1 text-xs text-slate-500">{connectionHint}</p>
           )}
-          <p className="mt-0.5 text-[10px] text-slate-400">
-            Auto-refreshes every {POLL_MS / 1000}s when a chat is open
-          </p>
         </div>
         <button
           type="button"
@@ -141,6 +213,61 @@ export default function Conversations() {
 
       <div className="flex min-h-0 flex-1 gap-3">
         <div className="flex w-72 flex-col rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+          <form
+            onSubmit={handleSendWelcome}
+            className="space-y-2 border-b border-slate-200 p-3 dark:border-slate-800"
+          >
+            <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
+              New customer
+            </p>
+            <p className="text-xs text-slate-500">
+              Sends Meta template <span className="font-mono">{templateLabel}</span>
+            </p>
+            <input
+              type="tel"
+              value={newPhone}
+              onChange={(e) => setNewPhone(e.target.value)}
+              placeholder="919876543210"
+              className="w-full rounded-md border border-slate-200 bg-transparent px-3 py-2 text-sm dark:border-slate-700"
+              disabled={templateSending}
+            />
+            <button
+              type="button"
+              onClick={() => setShowTemplateVars((v) => !v)}
+              className="text-xs text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
+            >
+              {showTemplateVars ? 'Hide template fields' : 'Template has {{name}}? Add fields'}
+            </button>
+            {showTemplateVars && (
+              <input
+                type="text"
+                value={templateVars}
+                onChange={(e) => setTemplateVars(e.target.value)}
+                placeholder="e.g. Raj, Tekisho (comma-separated)"
+                className="w-full rounded-md border border-slate-200 bg-transparent px-3 py-1.5 text-xs dark:border-slate-700"
+                disabled={templateSending}
+              />
+            )}
+            <button
+              type="submit"
+              disabled={templateSending || !newPhone.trim()}
+              className="w-full rounded-md bg-brand-600 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+            >
+              {templateSending ? 'Sending…' : 'Send welcome message'}
+            </button>
+            {templateFeedback && (
+              <p
+                className={`text-xs ${
+                  templateFeedback.type === 'ok'
+                    ? 'text-green-700 dark:text-green-400'
+                    : 'text-red-600 dark:text-red-400'
+                }`}
+              >
+                {templateFeedback.text}
+              </p>
+            )}
+          </form>
+
           <div className="space-y-2 border-b border-slate-200 p-2 dark:border-slate-800">
             <div className="relative">
               <Search
@@ -197,6 +324,7 @@ export default function Conversations() {
           {selected && (
             <div className="border-b border-slate-200 px-4 py-2 dark:border-slate-800">
               <p className="text-sm font-medium">+{selected.phone}</p>
+              <p className="text-xs text-slate-500">Reply here after they respond</p>
             </div>
           )}
           <ChatWindow
