@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Send } from 'lucide-react'
 
 export default function ChatWindow({
@@ -7,8 +7,14 @@ export default function ChatWindow({
   conversationId,
   onSend,
   sending,
+  sendError,
 }) {
   const [draft, setDraft] = useState('')
+  const bottomRef = useRef(null)
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages, conversationId])
 
   const handleSubmit = (e) => {
     e.preventDefault()
@@ -22,8 +28,8 @@ export default function ChatWindow({
       <div className="flex flex-1 flex-col items-center justify-center p-4 text-center text-sm text-slate-500">
         <p>Select a conversation to view history and send a reply.</p>
         <p className="mt-2 text-xs">
-          Incoming messages appear here after someone texts your business number on WhatsApp.
-          Check the backend terminal for <code className="rounded bg-slate-200 px-1 dark:bg-slate-800">[WHATSAPP] INBOUND POST</code> logs.
+          Incoming WhatsApp messages appear here while this chat is open (auto-refresh).
+          Users must text your business number on WhatsApp.
         </p>
       </div>
     )
@@ -31,6 +37,11 @@ export default function ChatWindow({
 
   return (
     <div className="flex flex-1 flex-col min-h-0">
+      {sendError && (
+        <div className="border-b border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+          {sendError}
+        </div>
+      )}
       <div className="flex-1 overflow-y-auto p-4">
         {loading ? (
           <p className="text-sm text-slate-500">Loading messages...</p>
@@ -39,33 +50,36 @@ export default function ChatWindow({
         ) : (
           <div className="flex flex-col gap-2">
             {messages.map((msg) => {
-              const isUser = msg.role === 'user'
+              const isCustomer = msg.role === 'user'
               return (
                 <div
                   key={msg.id}
-                  className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}
+                  className={`flex ${isCustomer ? 'justify-start' : 'justify-end'}`}
                 >
                   <div
                     className={`max-w-[75%] rounded-lg px-3 py-2 text-sm ${
-                      isUser
-                        ? 'bg-brand-500 text-white'
-                        : 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-100'
-                    }`}
+                      isCustomer
+                        ? 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-100'
+                        : 'bg-brand-500 text-white'
+                    } ${msg.pending ? 'opacity-70' : ''}`}
                   >
                     <p>{msg.message}</p>
-                    {msg.timestamp && (
-                      <p
-                        className={`mt-1 text-[10px] ${
-                          isUser ? 'text-brand-100' : 'text-slate-400'
-                        }`}
-                      >
-                        {new Date(msg.timestamp).toLocaleString()}
-                      </p>
-                    )}
+                    <p
+                      className={`mt-1 text-[10px] ${
+                        isCustomer ? 'text-slate-400' : 'text-brand-100'
+                      }`}
+                    >
+                      {msg.pending
+                        ? 'Sending…'
+                        : msg.timestamp
+                          ? new Date(msg.timestamp).toLocaleString()
+                          : ''}
+                    </p>
                   </div>
                 </div>
               )
             })}
+            <div ref={bottomRef} />
           </div>
         )}
       </div>

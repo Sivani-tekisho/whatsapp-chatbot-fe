@@ -5,11 +5,19 @@ const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 })
 
+/** Root-level routes (not under /api/v1) — proxied by Vite to backend */
+const rootApi = axios.create({
+  baseURL: import.meta.env.VITE_API_ROOT || '',
+  headers: { 'Content-Type': 'application/json' },
+})
+
 export const getMetrics = () => api.get('/conversations/metrics')
 export const getConversations = (params) => api.get('/conversations', { params })
 export const getConversation = (id) => api.get(`/conversations/${id}`)
 export const sendReply = (conversationId, message) =>
   api.post(`/conversations/${conversationId}/reply`, { message })
+export const getWebhookStatus = () => rootApi.get('/webhook/status')
+export const getWhatsAppHealth = () => rootApi.get('/health/whatsapp')
 export const updateConversationStatus = (id, status) =>
   api.patch(`/conversations/${id}/status`, { status })
 
