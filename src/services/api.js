@@ -56,6 +56,7 @@ export const uploadDocument = (file, onProgress) => {
 }
 export const ingestUrl = (url, title) => api.post('/documents/url', { url, title })
 export const deleteDocument = (id) => api.delete(`/documents/${id}`)
+export const clearChat = (conversationId) => api.delete(`/conversations/${conversationId}/messages`)
 
 export const getSettings = () => api.get('/settings')
 export const updateSettings = (data) => api.patch('/settings', data)

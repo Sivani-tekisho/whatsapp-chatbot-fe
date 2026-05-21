@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Send } from 'lucide-react'
+import { Send, Trash2 } from 'lucide-react'
 
 export default function ChatWindow({
   messages,
@@ -8,6 +8,7 @@ export default function ChatWindow({
   onSend,
   sending,
   sendError,
+  onClearChat,
 }) {
   const [draft, setDraft] = useState('')
   const bottomRef = useRef(null)
@@ -36,6 +37,20 @@ export default function ChatWindow({
 
   return (
     <div className="flex flex-1 flex-col min-h-0">
+      <div className="flex items-center justify-end border-b border-slate-200 px-3 py-1.5 dark:border-slate-800">
+        <button
+          onClick={() => {
+            if (window.confirm('Clear all messages in this conversation?')) {
+              onClearChat?.()
+            }
+          }}
+          title="Clear chat history"
+          className="flex items-center gap-1 rounded px-2 py-1 text-xs text-slate-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950 dark:hover:text-red-400"
+        >
+          <Trash2 size={13} />
+          Clear chat
+        </button>
+      </div>
       {sendError && (
         <div className="border-b border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
           {sendError}
